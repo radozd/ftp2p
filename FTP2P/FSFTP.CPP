@@ -100,7 +100,6 @@ struct FtpReply
 {
 	uint16_t code;
 	bool multiline;
-	char _padding;
 	char lastLine[SERVER_RESP_MAX_LEN];
 	char text[FTP_REPLY_TEXT_MAX];
 };
