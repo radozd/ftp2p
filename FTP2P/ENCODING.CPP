@@ -42,6 +42,7 @@ void InitDosCharset()
 		break;
 
 	case 850:
+	case 858:
 		g_encoding = OEM_CP850;
 		break;
 
@@ -52,7 +53,7 @@ void InitDosCharset()
 	default:
 		g_encoding = OEM_CP866;
 	}
-	printf("CP%d\n", r.x.bx);
+	printf("DOS CP%d\n", r.x.bx);
 }
 
 void CountOemChars(const char *s, unsigned &cp850, unsigned &cp852, unsigned &cp866)
