@@ -100,6 +100,7 @@ static char g_userArg[USERNAME_MAX_LEN];
 static char g_passArg[PASSWORD_MAX_LEN];
 static bool g_noUtf8Arg;
 static bool g_simpleUtf8;
+static bool g_descriptArg;
 
 
 #include "UTIL.CPP"
@@ -181,6 +182,7 @@ static bool ParseArgs(int argc, char *argv[])
 	g_passArg[0] = '\0';
 	g_portArg = 21;
 	g_noUtf8Arg = false;
+	g_descriptArg = false;
 
 	if( argc < 2 )
 		return false;
@@ -216,6 +218,10 @@ static bool ParseArgs(int argc, char *argv[])
 		else if( strcmp(arg, "-simple-utf8") == 0 )
 		{
 			g_simpleUtf8 = true;
+		}
+		else if( strcmp(arg, "-descript") == 0 )
+		{
+			g_descriptArg = true;
 		}
 		else if( arg[0] == '-' )
 		{
@@ -268,7 +274,7 @@ void SetStatusCB(char type, const char *s)
 }
 
 /* ------------------------------------------------------------------------- */
-#define APP_VERSION "v3.9"
+#define APP_VERSION "v4.0"
 
 int main(int argc, char *argv[])
 {
@@ -282,21 +288,20 @@ int main(int argc, char *argv[])
 
 	if( !ParseArgs(argc, argv) )
 	{
-		printf("Usage: FTP2P <host[:port]> [-u user] [-p pass] [-no-utf8]\n");
+		printf("Usage: FTP2P <host[:port]> [-u user] [-p pass] [-no-utf8] [-descript]\n");
 		printf("  <host[:port]> FTP server name or IP address\n");
 		printf("  -u user       User name\n");
 		printf("  -p pass       Password\n");
 		printf("  -no-utf8      Disable UTF-8 file name conversion\n");
 		printf("  -simple-utf8  Fold UTF-8 diacritics to ASCII (CP850/852)\n");
-		printf("\n");
-		printf("Dual-pane MS-DOS FTP client: left=remote, right=local.\n");
-		printf("Ops: cd/get/put/rename/mkdir/delete, multi-file copy.\n");
+		printf("  -descript     Save descript.ions on F5 instead of Shift+F5\n");
 		printf("\n");
 		printf("Keys: Tab active panel, Shift+Tab swap panels, Enter open, Backspace up\n");
 		printf("      Left/Right/PgUp/PgDn move by page, Up/Down/Home/End move\n");
 		printf("      Shift+Left/Right resize panels, letter/digit quick search\n");
 		printf("      Ins/Space mark, Gray +/-/* select\n");
-		printf("      F3 view, F5 copy, F6 rename, F7 mkdir, F8 delete\n");
+		printf("      F3 view, F5 copy, Shift+F5 copy (descript.ion mode)\n");
+		printf("      F6 rename, F7 mkdir, F8 delete\n");
 		printf("      F9 overwrite policy: ASK/SKIP/OVRW, Esc abort, F10 quit\n");
 		return 1;
 	}

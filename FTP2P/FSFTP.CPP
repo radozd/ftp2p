@@ -1649,7 +1649,9 @@ bool FtpTransport::ReadFileList()
 
 	_remoteList->Clear();
 	_remoteList->SetFreeBytes(-1);
-	_remoteList->Add("..", 'p', 0, "");
+
+	if( strlen(_remoteList->GetCwd()) > 1 )
+		_remoteList->Add("..", 'p', 0, "");
 
 	while( result == TransferInProgress )
 	{

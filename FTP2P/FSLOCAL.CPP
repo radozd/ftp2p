@@ -119,7 +119,8 @@ bool LocalFsTransport::ListCwd()
 		_localList->SetFreeBytes(-1);
 	}
 
-	_localList->Add("..", 'p', 0, "");
+	if( strlen(_localList->GetCwd()) > 3 )
+		_localList->Add("..", 'p', 0, "");
 
 	struct find_t ff;
 	int rc = _dos_findfirst("*.*", _A_NORMAL | _A_RDONLY | _A_HIDDEN | _A_SYSTEM | _A_SUBDIR | _A_ARCH, &ff);

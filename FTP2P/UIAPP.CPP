@@ -40,6 +40,7 @@
 #define UI_KEY_F3       0x3D00
 #define UI_KEY_F4       0x3E00
 #define UI_KEY_F5       0x3F00
+#define UI_KEY_SHIFT_F5 0x5800
 #define UI_KEY_F6       0x4000
 #define UI_KEY_F7       0x4100
 #define UI_KEY_F8       0x4200
@@ -119,10 +120,10 @@ private:
 	bool IsViewable(const UiEntry *e, bool &html) const;
 	void ShowQuickView(const char *title, FileFormatter &fmt);
 	void QuickViewCurrentItem();
-	void DoGet();
+	void DoGet(bool saveDescription);
 	void DoPut();
-	void CopyCurrentItem();
-	void CopySelectedItems();
+	void CopyCurrentItem(bool saveDescription);
+	void CopySelectedItems(bool saveDescription);
 	void DeleteSelectedItems();
 
 	bool RefreshPanel(bool remote);
@@ -375,9 +376,9 @@ const char *UiApp::Loop()
 			QuickViewCurrentItem();
 			RequestRedraw(UI_REDRAW_ALL);
 		}
-		else if( key == UI_KEY_F5 )
+		else if( key == UI_KEY_F5 || key == UI_KEY_SHIFT_F5 )
 		{
-			CopyCurrentItem();
+			CopyCurrentItem((key == UI_KEY_SHIFT_F5) != g_descriptArg);
 		}
 		else if( key == UI_KEY_F6 )
 		{
@@ -806,7 +807,30 @@ void UiApp::QuickViewCurrentItem()
 	ShowQuickView(namebuf, fmt);
 }
 
-void UiApp::DoGet()
+static void AppendFileDescription(const char *dosName, UiEntry *e)
+{
+	char converted[UI_NAME_MAX];
+	g_remoteList.PrintEditableName(converted, sizeof(converted), e);
+
+	const char *a = dosName;
+	const char *b = converted;
+	while( *a && *b && CharToUpper((unsigned char)*a, g_encoding) == CharToUpper((unsigned char)*b, g_encoding) )
+	{
+		a++;
+		b++;
+	}
+	if( *a == '\0' && *b == '\0' )
+		return;
+
+	FILE *f = fopen("DESCRIPT.ION", "at");
+	if( f != NULL )
+	{
+		fprintf(f, "%s %s\n", dosName, converted);
+		fclose(f);
+	}
+}
+
+void UiApp::DoGet(bool saveDescription)
 {
 	SetStatus('C', "");
 	g_ctrlBreakDetected = false;
@@ -833,6 +857,8 @@ void UiApp::DoGet()
 
 	clockTicks_t start = TIMER_GET_CURRENT();
 	bool ok = g_ftp.DoGetAndWait(e->name, name, e->size, restart_at);
+	if( ok && saveDescription )
+		AppendFileDescription(name, e);
 
 	RefreshPanel(false);
 
@@ -873,7 +899,7 @@ void UiApp::DoPut()
 	}
 }
 
-void UiApp::CopySelectedItems()
+void UiApp::CopySelectedItems(bool saveDescription)
 {
 	SetStatus('C', "");
 	g_ctrlBreakDetected = false;
@@ -917,6 +943,8 @@ void UiApp::CopySelectedItems()
 				{
 					get_attempted = true;
 					ok = g_ftp.DoGetAndWait(e->name, name, e->size, restart_at);
+					if( ok && saveDescription )
+						AppendFileDescription(name, e);
 					copied_bytes = e->size - restart_at;
 				}
 			}
@@ -953,16 +981,16 @@ void UiApp::CopySelectedItems()
 	SetTransferSummary(ok_count, count, ok_bytes, elapsed);
 }
 
-void UiApp::CopyCurrentItem()
+void UiApp::CopyCurrentItem(bool saveDescription)
 {
 	if( GetActiveList()->SelectedFileCount() > 0 )
 	{
-		CopySelectedItems();
+		CopySelectedItems(saveDescription);
 		return;
 	}
 
 	if( IsRemoteActive() )
-		DoGet();
+		DoGet(saveDescription);
 	else
 		DoPut();
 }

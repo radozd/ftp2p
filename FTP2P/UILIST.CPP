@@ -129,10 +129,10 @@ public:
 	void SetCwd(const char *cwd);
 	const char *GetCwd() const { return _cwd; }
 
-	void PrintCwd(char *dst, int maxw);
-	void PrintName(char *dst, int maxw, UiEntry *e);
-	void PrintEditableName(char *dst, int maxw, UiEntry *e);
-	void PrintStats(char *dst, int maxw, UiEntry *e);
+	void PrintCwd(char *dst, size_t maxw);
+	void PrintName(char *dst, size_t maxw, UiEntry *e);
+	void PrintEditableName(char *dst, size_t maxw, UiEntry *e);
+	void PrintStats(char *dst, size_t maxw, UiEntry *e);
 
 	void SetFreeBytes(__int64 freeBytes) { _freeBytes = freeBytes; }
 
@@ -285,8 +285,11 @@ void UiList::SetCwd(const char *cwd)
 	CopyTrunc(_cwd, sizeof(_cwd), cwd);
 }
 
-void UiList::PrintCwd(char *dst, int maxw)
+void UiList::PrintCwd(char *dst, size_t maxw)
 {
+	if( dst == NULL || maxw == 0 )
+		return;
+
 	if( _cwd[0] == '\0' || (_cwd[1] == '\0' && _cwd[0] == '/') )
 	{
 		dst[0] = '\0';
@@ -310,9 +313,9 @@ void UiList::PrintCwd(char *dst, int maxw)
 	strcat(dst, " ");
 }
 
-void UiList::PrintName(char *dst, int maxw, UiEntry *e)
+void UiList::PrintName(char *dst, size_t maxw, UiEntry *e)
 {
-	if( dst == NULL || maxw <= 0 )
+	if( dst == NULL || maxw == 0 )
 		return;
 
 	dst[0] = '\0';
@@ -354,9 +357,9 @@ void UiList::PrintName(char *dst, int maxw, UiEntry *e)
 	}
 }
 
-void UiList::PrintEditableName(char *dst, int maxw, UiEntry *e)
+void UiList::PrintEditableName(char *dst, size_t maxw, UiEntry *e)
 {
-	if( dst == NULL || maxw <= 0 )
+	if( dst == NULL || maxw == 0 )
 		return;
 
 	dst[0] = '\0';
@@ -374,12 +377,12 @@ void UiList::PrintEditableName(char *dst, int maxw, UiEntry *e)
 		name = tmp;
 	}
 
-	CopyTrunc(dst, (size_t)maxw, name);
+	CopyTrunc(dst, maxw, name);
 }
 
-void UiList::PrintStats(char *dst, int maxw, UiEntry *e)
+void UiList::PrintStats(char *dst, size_t maxw, UiEntry *e)
 {
-	if( dst == NULL || maxw <= 0 )
+	if( dst == NULL || maxw == 0 )
 		return;
 
 	dst[0] = '\0';
@@ -700,7 +703,7 @@ void UiList::Refresh(bool (*reloadFunc)())
 
 void UiList::UpdateEncoding()
 {
-	if( _count < 2 )
+	if( _count == 0 || (_count == 1 && _items[0].kind == 'p') )
 		return;
 
 	unsigned cp850 = 0;
