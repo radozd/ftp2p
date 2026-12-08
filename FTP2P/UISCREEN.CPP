@@ -51,6 +51,7 @@ enum
 
 #define UI_ATTR_NORMAL_TXT        UI_ATTR(EGA_GREEN, EGA_BLACK)
 #define UI_ATTR_NORMAL_ZIP        UI_ATTR(EGA_CYAN, EGA_BLACK)
+#define UI_ATTR_NORMAL_EXE        UI_ATTR(EGA_BROWN, EGA_BLACK)
 
 #define UI_ATTR_STATUS_OK         UI_ATTR(EGA_LIGHT_GRAY, EGA_BLACK)
 #define UI_ATTR_STATUS_WARNING    UI_ATTR(EGA_YELLOW, EGA_BLACK)
@@ -63,6 +64,7 @@ int GetFileColor(const char *name)
 	static const char *names[] = { "00_INDEX", "FILES", "INDEX", "00README", NULL };
 	static const char *txt[] = { ".bbs", ".txt", ".ion", ".diz", ".nfo", ".html", ".htm", NULL };
 	static const char *zip[] = { ".zip", ".arj", ".lha", ".arc", ".7z", ".rar", ".lzh", ".ha", ".gz", ".tgz", ".tar", NULL };
+	static const char *exe[] = { ".exe", ".com", NULL };
 
 	for( int i = 0; names[i] != NULL; i++ )
 		if( stricmp(name, names[i]) == 0 )
@@ -78,6 +80,10 @@ int GetFileColor(const char *name)
 		for( int i = 0; zip[i] != NULL; i++ )
 			if( stricmp(ext, zip[i]) == 0 )
 				return UI_ATTR_NORMAL_ZIP;
+
+		for( int i = 0; exe[i] != NULL; i++ )
+			if( stricmp(ext, exe[i]) == 0 )
+				return UI_ATTR_NORMAL_EXE;
 	}
 	return UI_ATTR_NORMAL;
 }
@@ -92,7 +98,7 @@ public:
 	void Clear();
 	void HideCursor();
 	void ShowCursor();
-	void Capture();
+	bool Capture();
 	void Restore();
 
 	bool IsReady() const { return _screen != NULL; }
@@ -211,10 +217,10 @@ void UiScreen::ShowCursor()
 	int86(0x10, &r, &r);
 }
 
-void UiScreen::Capture()
+bool UiScreen::Capture()
 {
 	if( !_screen )
-		return;
+		return false;
 
 	union REGS r;
 	r.h.ah = 0x03;
@@ -228,7 +234,7 @@ void UiScreen::Capture()
 
 	uint32_t bytes32 = (uint32_t)_screenRows * (uint32_t)_screenCols * 2ul;
 	if( bytes32 > 65535ul )
-		bytes32 = 65535ul;
+		return false;
 
 	uint16_t bytes = (uint16_t)bytes32;
 	if( bytes > _savedScreenCapacity )
@@ -238,7 +244,7 @@ void UiScreen::Capture()
 		{
 			_valid = false;
 			_savedScreenBytes = 0;
-			return;
+			return false;
 		}
 
 		_savedScreen = buf;
@@ -250,6 +256,7 @@ void UiScreen::Capture()
 		_savedScreen[i] = _screen[i];
 
 	_valid = true;
+	return true;
 }
 
 void UiScreen::Restore()

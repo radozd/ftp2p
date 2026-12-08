@@ -30,7 +30,7 @@
 		TEXT    4 bits.  Text dictionary id 0..15.
 		NUM32   5 bits.  Number 0..31.
 		NUM60   6 bits.  Number 0..59.
-		YEAR60  7 bits.  Year 1980..2107, stored as year-1980.
+		YEAR128 7 bits.  Year 1980..2107, stored as year-1980.
 
 	Examples:
 		"May 06 22:45"
@@ -38,12 +38,12 @@
 		4 + 5 + 5 + 6 = 20 bits
 
 		"Apr 15  2006"
-		TEXT + NUM32 + YEAR60
-		4 + 5 + 6 = 15 bits
+		TEXT + NUM32 + YEAR128
+		4 + 5 + 7 = 16 bits
 
 		"2017-04-10 22:00"
-		YEAR60 + NUM32 + NUM32 + NUM32 + NUM60
-		6 + 5 + 5 + 5 + 6 = 27 bits
+		YEAR128 + NUM32 + NUM32 + NUM32 + NUM60
+		7 + 5 + 5 + 5 + 6 = 28 bits
 */
 
 #include <stdio.h>
@@ -698,7 +698,7 @@ int DateTimeCodec::ClassifyNumber(const Item *items, size_t index)
 		return FIELD_NUM60;
 	}
 
-	if( 0 <= v && v <= 31 )
+	if( v <= 31 )
 		return FIELD_NUM32;
 
 	return 0;

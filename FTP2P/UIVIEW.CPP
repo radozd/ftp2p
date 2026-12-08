@@ -121,12 +121,11 @@ bool FileFormatter::OpenPreparedFile()
 	if( _f == NULL )
 		return false;
 
-	fseek(_f, 0L, SEEK_END);
-	_fsize = ftell(_f);
-	if( _fsize < 0 )
-		_fsize = 0;
-
-	fseek(_f, 0L, SEEK_SET);
+	if( fseek(_f, 0L, SEEK_END) != 0 || (_fsize = ftell(_f)) < 0 || fseek(_f, 0L, SEEK_SET) != 0 )
+	{
+		CloseFile();
+		return false;
+	}
 	_pos = 0;
 	_ready = true;
 
@@ -161,7 +160,8 @@ bool FileFormatter::PreprocessFile(bool html)
 	bool ok = !html ? PreprocessTextStream(src) : PreprocessHtmlStream(src);
 
 	fclose(src);
-	fclose(dst);
+	if( fclose(dst) != 0 )
+		ok = false;
 	_f = NULL;
 
 	if( !ok )
@@ -444,25 +444,7 @@ bool FileFormatter::PutUnicodeCh(unsigned ch)
 		return true;
 	}
 
-	switch( g_encoding )
-	{
-	case OEM_CP850:
-		ch = UnicodeToCp850(ch);
-		break;
-
-	case OEM_CP852:
-		ch = UnicodeToCp852(ch);
-		break;
-
-	case OEM_CP866:
-		ch = UnicodeToCp866(ch);
-		break;
-
-	default:
-		break;
-	}
-
-	return PutSimpleCh((unsigned char)ch);
+	return PutSimpleCh(UnicodeToOem(ch, g_encoding));
 }
 
 bool FileFormatter::FlushUtf8AsOem()
@@ -577,7 +559,7 @@ int FileFormatter::ReadCh(FILE *f)
 
 bool FileFormatter::PreprocessTextStream(FILE *src)
 {
-	int pending_spaces = 0;
+	unsigned pending_spaces = 0;
 
 	while( true )
 	{

@@ -35,6 +35,13 @@ void InitDosCharset()
 	union REGS r;
 	r.x.ax = 0x6601;
 	intdos(&r, &r);
+	if( r.x.cflag )
+	{
+		g_encoding = OEM_CP866;
+		printf("DOS code page unavailable; using CP866\n");
+		return;
+	}
+
 	switch( r.x.bx )
 	{
 	case 852:
@@ -46,15 +53,22 @@ void InitDosCharset()
 		g_encoding = OEM_CP850;
 		break;
 
-	case 437:
+	case 437: // not fully supported but ok for now
 		g_encoding = OEM_ASCII;
+
+	case 866:
+		g_encoding = OEM_CP866;
 		break;
 
 	default:
 		g_encoding = OEM_CP866;
+		printf("DOS CP%u unsupported; using CP866\n", r.x.bx);
+		return;
 	}
 	printf("DOS CP%d\n", r.x.bx);
 }
+
+static bool Utf8Next(const char **s, unsigned *ch);
 
 void CountOemChars(const char *s, unsigned &cp850, unsigned &cp852, unsigned &cp866)
 {
@@ -68,32 +82,9 @@ void CountOemChars(const char *s, unsigned &cp850, unsigned &cp852, unsigned &cp
 		0x66000000UL, 0xCF33019EUL, 0x7E03C03FUL
 	};
 
-	const unsigned char *p = (const unsigned char *)s;
-	while( *p )
+	unsigned c;
+	while( Utf8Next(&s, &c) )
 	{
-	    unsigned c;
-		unsigned char a = *p++;
-
-		if( a < 0x80 )
-			continue;
-
-		if( (a & 0xE0) == 0xC0 && (p[0] & 0xC0) == 0x80 )
-		{
-			c = ((unsigned)(a & 0x1F) << 6) | (unsigned)(p[0] & 0x3F);
-			p += 1;
-		}
-		else if( (a & 0xF0) == 0xE0 && (p[0] & 0xC0) == 0x80 && (p[1] & 0xC0) == 0x80 )
-		{
-			c = ((unsigned)(a & 0x0F) << 12) | ((unsigned)(p[0] & 0x3F) << 6) | (unsigned)(p[1] & 0x3F);
-			p += 2;
-		}
-		else
-		{
-			while( (*p & 0xC0) == 0x80 )
-				p++;
-			continue;
-		}
-
 		if( (c >= 0x0410 && c <= 0x044F) || c == 0x0401 || c == 0x0451 )
 			cp866++;
 
@@ -102,9 +93,9 @@ void CountOemChars(const char *s, unsigned &cp850, unsigned &cp852, unsigned &cp
 			unsigned x = c - 0x00A0;
 			unsigned long bit = 1UL << (x & 31);
 
-			if(m850[x >> 5] & bit )
+			if( m850[x >> 5] & bit )
 				cp850++;
-			if(m852[x >> 5] & bit )
+			if( m852[x >> 5] & bit )
 				cp852++;
 		}
 		else
@@ -353,9 +344,19 @@ static unsigned char ToUpperCp850Ch(unsigned char c)
 	case 0x8B: return 0xD8;
 	case 0xA2: return 0xE0;
 	case 0x93: return 0xE2;
-	case 0xA4: return 0xE3;
+	case 0xA4: return 0xA5;
 	case 0xA3: return 0xE9;
 	case 0x96: return 0xEA;
+	case 0x8D: return 0xDE;
+	case 0x95: return 0xE3;
+	case 0x97: return 0xEB;
+	case 0x9B: return 0x9D;
+	case 0xC6: return 0xC7;
+	case 0xD0: return 0xD1;
+	case 0xD5: return 0x49;
+	case 0xE4: return 0xE5;
+	case 0xE7: return 0xE8;
+	case 0xEC: return 0xED;
 	default:
 		break;
 	}
@@ -388,9 +389,18 @@ static unsigned char ToLowerCp850Ch(unsigned char c)
 	case 0xD8: return 0x8B;
 	case 0xE0: return 0xA2;
 	case 0xE2: return 0x93;
-	case 0xE3: return 0xA4;
+	case 0xE3: return 0x95;
 	case 0xE9: return 0xA3;
 	case 0xEA: return 0x96;
+	case 0x9D: return 0x9B;
+	case 0xA5: return 0xA4;
+	case 0xC7: return 0xC6;
+	case 0xD1: return 0xD0;
+	case 0xDE: return 0x8D;
+	case 0xE5: return 0xE4;
+	case 0xE8: return 0xE7;
+	case 0xEB: return 0x97;
+	case 0xED: return 0xEC;
 	default:
 		break;
 	}
@@ -714,12 +724,18 @@ static int DecodeUtf8Char(const unsigned char *p, size_t len, unsigned *ch)
 static bool Utf8Next(const char **s, unsigned *ch)
 {
 	const unsigned char *p = (const unsigned char *)*s;
-	int len = 0;
+	if( *p == '\0' )
+		return false;
+	if( *p < 0x80 )
+	{
+		*ch = *p;
+		(*s)++;
+		return true;
+	}
+
+	size_t len = 1;
 	while( len < 3 && p[len] != '\0' )
 		len++;
-
-	if( len == 0 )
-		return false;
 
 	int used = DecodeUtf8Char(p, len, ch);
 	if( used > 0 )
@@ -733,36 +749,36 @@ static bool Utf8Next(const char **s, unsigned *ch)
 	return true;
 }
 
+static unsigned char UnicodeToOem(unsigned ch, OemCp encoding)
+{
+	if( ch < 0x80 )
+		return (unsigned char)ch;
+
+	switch( encoding )
+	{
+	case OEM_CP850:
+		return UnicodeToCp850(ch);
+	case OEM_CP852:
+		return UnicodeToCp852(ch);
+	case OEM_CP866:
+		return UnicodeToCp866(ch);
+	case OEM_ASCII:
+		break;
+	}
+	return '_';
+}
+
 void Utf8ToOem(char *dst, size_t dstSize, const char *src, OemCp encoding)
 {
 	if( dst == NULL || dstSize == 0 )
 		return;
 
-	while( dstSize > 1 && src != NULL && *src )
+	unsigned ch;
+	while( dstSize > 1 && src != NULL && Utf8Next(&src, &ch) )
 	{
-		unsigned ch;
-		if( !Utf8Next(&src, &ch) )
-			break;
-
-		switch( encoding )
-		{
-		case OEM_CP850:
-			ch = UnicodeToCp850(ch);
-			break;
-
-		case OEM_CP852:
-			ch = UnicodeToCp852(ch);
-			break;
-
-		case OEM_CP866:
-			ch = UnicodeToCp866(ch);
-			break;
-		}
-
-		*dst++ = (char)(unsigned char)ch;
+		*dst++ = (char)UnicodeToOem(ch, encoding);
 		--dstSize;
 	}
-
 	*dst = '\0';
 }
 
@@ -899,27 +915,17 @@ bool MakeRemoteName(char *dst, size_t dstSize, const char *src)
 		return false;
 
 	const char *name = src;
-	char tmp[160];
-	if( !g_noUtf8Arg )
-	{
-		OemToUtf8(tmp, sizeof(tmp), src, g_encoding);
-		name = tmp;
-	}
-
-	const char *p;
-	for( p = name; *p; ++p )
+	for( const char *p = src; *p; p++ )
 	{
 		if( *p == '/' || *p == '\\' )
 			name = p + 1;
 	}
 
-	if( *name == '\0' )
-	{
-		dst[0] = '\0';
-		return false;
-	}
+	if( g_noUtf8Arg )
+		CopyTrunc(dst, dstSize, name);
+	else
+		OemToUtf8(dst, dstSize, name, g_encoding);
 
-	CopyTrunc(dst, dstSize, name);
 	return dst[0] != '\0';
 }
 
@@ -928,7 +934,8 @@ static bool IsGoodDosChar(unsigned char c, bool strict = false)
 	if( strict )
 	{
 		return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-				(c >= 0x80 && !(c >= 0xB0 && c <= 0xDF) && c < 0xF0) ||
+				(c >= 0x80 && (g_noUtf8Arg || (!(c >= 0xB0 && c <= 0xDF) && c < 0xF0))) ||
+				c == 0xF0 || c == 0xF1 ||
 				c == '_' || c == '~' || c == '-' ||
 				c == '$' || c == '!' || c == '#' || c == '%' || c == '&' || c == '\'' ||
 				c == '(' || c == ')' || c == '@' || c == '^' || c == '`' || c == '{' || c == '}';
@@ -1072,12 +1079,7 @@ static bool MakeDosName(char *dst, const char *src)
 		strcat(dst, ext);
 	}
 
-	char *s = dst;
-	while( *s )
-	{
-		unsigned char c = (unsigned char)*s;
-		*s++ = (char)ToUpperCp866Ch(c);
-	}
+	StrToUpper(dst, g_noUtf8Arg ? g_encoding : OEM_CP866);
 
 	return !IsReservedDosName(dst);
 }

@@ -288,7 +288,7 @@ int main(int argc, char *argv[])
 
 	if( !ParseArgs(argc, argv) )
 	{
-		printf("Usage: FTP2P <host[:port]> [-u user] [-p pass] [-no-utf8] [-descript]\n");
+		printf("Usage: FTP2P <host[:port]> [-u user] [-p pass] [-no-utf8] [-simple-utf8] [-descript]\n");
 		printf("  <host[:port]> FTP server name or IP address\n");
 		printf("  -u user       User name\n");
 		printf("  -p pass       Password\n");

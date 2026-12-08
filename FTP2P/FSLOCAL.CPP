@@ -138,7 +138,6 @@ bool LocalFsTransport::ListCwd()
 		rc = _dos_findnext(&ff);
 	}
 
-	_localList->Sort();
 	return true;
 }
 

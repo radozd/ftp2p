@@ -140,7 +140,7 @@ UiApp::UiApp()
 {
 	_remoteActive = true;
 	_panelsRTL = false;
-	_panelMid = 40;
+	_panelMid = 52;
 	_needRedraw = UI_REDRAW_ALL;
 	_lastStatus[0] = '\0';
 	strcpy(_copyPolicy, "ASK ");
@@ -151,9 +151,13 @@ bool UiApp::InitScreen()
 	if( !g_screen.Init() )
 		return false;
 
-	_panelMid = g_screen.Cols() / 2;
+	_panelMid = 2 * g_screen.Cols() / 3 - 1;
 
-	g_screen.Capture();
+	if( !g_screen.Capture() )
+	{
+		printf("Not enough free memory to save screen\n");
+		return false;
+	}
 	g_screen.HideCursor();
 	g_screen.Clear();
 
@@ -705,7 +709,7 @@ void UiApp::ShowQuickView(const char *title, FileFormatter &fmt)
 			long next = fmt.GetLine(pos, line, sizeof(line));
 			g_screen.WritePadAt(0, row, line, g_screen.Cols());
 
-			if( next <= pos )
+			if( next <= pos || next >= fmt.GetSize() )
 				eof = true;
 
 			pos = next;
@@ -857,16 +861,14 @@ void UiApp::DoGet(bool saveDescription)
 
 	clockTicks_t start = TIMER_GET_CURRENT();
 	bool ok = g_ftp.DoGetAndWait(e->name, name, e->size, restart_at);
+	uint32_t elapsed = Timer_diff(start, TIMER_GET_CURRENT()) * TIMER_TICK_LEN;
 	if( ok && saveDescription )
 		AppendFileDescription(name, e);
 
 	RefreshPanel(false);
 
 	if( ok )
-	{
-		uint32_t elapsed = Timer_diff(start, TIMER_GET_CURRENT()) * TIMER_TICK_LEN;
 		SetTransferSummary(1, 1, e->size - restart_at, elapsed);
-	}
 }
 
 void UiApp::DoPut()
@@ -909,25 +911,15 @@ void UiApp::CopySelectedItems(bool saveDescription)
 	if( selected <= 0 )
 		return;
 
-	UiEntry **items = (UiEntry **)malloc((size_t)selected * sizeof(UiEntry *));
-	if( items == NULL )
-	{
-		SetStatusF('E', "Not enough free memory");
-		return;
-	}
-
-	int count = list->AllSelected(items, selected);
 	int ok_count = 0;
 	__int64 ok_bytes = 0;
 	bool get_attempted = false;
 	clockTicks_t start = TIMER_GET_CURRENT();
 
-	for( int i = 0; i < count; i++ )
+	size_t idx = 0;
+	UiEntry *e;
+	while( !g_ctrlBreakDetected && (e = list->GetNextSelected(idx)) != NULL )
 	{
-		if( g_ctrlBreakDetected )
-			break;
-
-		UiEntry *e = items[i];
 		if( !e || !e->IsValidName() )
 			continue;
 
@@ -969,8 +961,6 @@ void UiApp::CopySelectedItems(bool saveDescription)
 	}
 	uint32_t elapsed = Timer_diff(start, TIMER_GET_CURRENT()) * TIMER_TICK_LEN;
 
-	free(items);
-
 	if( get_attempted )
 		RefreshPanel(false);
 
@@ -978,7 +968,7 @@ void UiApp::CopySelectedItems(bool saveDescription)
 		RefreshPanel(true);
 
 	RequestRedraw(ActivePanelRedrawFlag());
-	SetTransferSummary(ok_count, count, ok_bytes, elapsed);
+	SetTransferSummary(ok_count, selected, ok_bytes, elapsed);
 }
 
 void UiApp::CopyCurrentItem(bool saveDescription)
@@ -1083,21 +1073,12 @@ void UiApp::DeleteSelectedItems()
 	if( !AskYesNo("Delete %d selected files?", selected) )
 		return;
 
-	UiEntry **items = (UiEntry **)malloc((size_t)selected * sizeof(UiEntry *));
-	if( items == NULL )
-	{
-		SetStatusF('E', "Not enough free memory");
-		return;
-	}
-
-	int count = list->AllSelected(items, selected);
 	int ok_count = 0;
 
-	for( int i = 0; i < count; i++ )
+	size_t idx = 0;
+	UiEntry *e;
+	while( !g_ctrlBreakDetected && (e = list->GetNextSelected(idx)) != NULL )
 	{
-		if( g_ctrlBreakDetected )
-			break;
-		UiEntry *e = items[i];
 		if( !e || !e->IsValidName() )
 			continue;
 		
@@ -1110,12 +1091,10 @@ void UiApp::DeleteSelectedItems()
 		}
 	}
 
-	free(items);
-
 	if( ok_count > 0 )
 		RefreshPanel(IsRemoteActive());
 
-	SetStatusF('I', "Deleted %d/%d files", ok_count, count);
+	SetStatusF('I', "Deleted %d/%d files", ok_count, selected);
 }
 
 void UiApp::DeleteCurrentItem()

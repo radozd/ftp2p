@@ -113,7 +113,7 @@ struct UiEntry
 	uint32_t size;
 	char kind;   /* 'p' parent, 'd' dir, 'f' file, 'F' selected file */
 
-	bool IsValidName() const { return name != NULL && name[0] != '\0' && strlen(name) < UI_NAME_MAX - 1; }
+	bool IsValidName() const { return name != NULL && name[0] != '\0' && strlen(name) < UI_NAME_MAX; }
 };
 
 class UiList
@@ -157,7 +157,7 @@ public:
 	void InvertFileSelection();
 	size_t SelectedFileCount() const;
 	__int64 SelectedFileBytes() const;
-	size_t AllSelected(UiEntry **items, size_t maxItems);
+	UiEntry *GetNextSelected(size_t &idx);
 	void SetPendingSelection(const char *name);
 	void SetPendingSelectionFromCwdTail();
 	void SetFallbackSelectionToCurrent();
@@ -192,6 +192,7 @@ private:
 	__int64 _freeBytes;
 
 	char *AllocName(const char *name);
+	const char *DisplayName(const char *name, char *buf, size_t bufSize) const;
 	static int EntryCmp(const void *a, const void *b);
 };
 
@@ -285,6 +286,19 @@ void UiList::SetCwd(const char *cwd)
 	CopyTrunc(_cwd, sizeof(_cwd), cwd);
 }
 
+const char *UiList::DisplayName(const char *name, char *buf, size_t bufSize) const
+{
+	if( _dosNames || g_noUtf8Arg )
+		return name;
+
+	if( g_simpleUtf8 || g_encoding != _encoding )
+		Utf8ToDosNameCharset(buf, bufSize, name);
+	else
+		Utf8ToOem(buf, bufSize, name, g_encoding);
+
+	return buf;
+}
+
 void UiList::PrintCwd(char *dst, size_t maxw)
 {
 	if( dst == NULL || maxw == 0 )
@@ -296,17 +310,8 @@ void UiList::PrintCwd(char *dst, size_t maxw)
 		return;
 	}
 
-	char *name = _cwd;
 	char tmp[160];
-	if( !_dosNames && !g_noUtf8Arg )
-	{
-		if( g_simpleUtf8 || g_encoding != _encoding )
-			Utf8ToDosNameCharset(tmp, sizeof(tmp), _cwd);
-		else
-			Utf8ToOem(tmp, sizeof(tmp), _cwd, _encoding);
-
-		name = tmp;
-	}
+	const char *name = DisplayName(_cwd, tmp, sizeof(tmp));
 
 	dst[0] = ' ';
 	CropLeft(dst + 1, maxw - 2, name);
@@ -328,16 +333,8 @@ void UiList::PrintName(char *dst, size_t maxw, UiEntry *e)
 		return;
 	}
 
-	char *name = e->name;
 	char tmp[160];
-	if( !_dosNames && !g_noUtf8Arg )
-	{
-		if( g_simpleUtf8 || g_encoding != _encoding )
-			Utf8ToDosNameCharset(tmp, sizeof(tmp), name);
-		else
-			Utf8ToOem(tmp, sizeof(tmp), name, _encoding);
-		name = tmp;
-	}
+	const char *name = DisplayName(e->name, tmp, sizeof(tmp));
 
 	if( e->kind == 'd' )
 	{
@@ -366,16 +363,8 @@ void UiList::PrintEditableName(char *dst, size_t maxw, UiEntry *e)
 	if( !e || e->kind == 'p' )
 		return;
 
-	const char *name = e->name;
 	char tmp[160];
-	if( !_dosNames && !g_noUtf8Arg )
-	{
-		if( g_simpleUtf8 || g_encoding != _encoding )
-			Utf8ToDosNameCharset(tmp, sizeof(tmp), name);
-		else
-			Utf8ToOem(tmp, sizeof(tmp), name, _encoding);
-		name = tmp;
-	}
+	const char *name = DisplayName(e->name, tmp, sizeof(tmp));
 
 	CopyTrunc(dst, maxw, name);
 }
@@ -492,7 +481,9 @@ bool UiList::SelectByFirstChar(int ch)
 		if( e->kind == 'p' || e->name == NULL || e->name[0] == '\0' )
 			continue;
 
-		if( CharToUpper((unsigned char)e->name[0], g_encoding) == needle )
+		char tmp[2];
+		const char *name = DisplayName(e->name, tmp, sizeof(tmp));
+		if( CharToUpper((unsigned char)name[0], g_encoding) == needle )
 		{
 			_sel = (int)i;
 			return true;
@@ -611,19 +602,15 @@ __int64 UiList::SelectedFileBytes() const
 	return total;
 }
 
-size_t UiList::AllSelected(UiEntry **items, size_t maxItems)
+UiEntry *UiList::GetNextSelected(size_t &idx)
 {
-	if( items == NULL || maxItems == 0 )
-		return 0;
-
-	size_t n = 0;
-	for( size_t i = 0; i < _count && n < maxItems; i++ )
+	while( idx < _count )
 	{
-		if( _items[i].kind == 'F')
-			items[n++] = &_items[i];
+		UiEntry *e = &_items[idx++];
+		if( e->kind == 'F' )
+			return e;
 	}
-
-	return n;
+	return NULL;
 }
 
 void UiList::SetPendingSelection(const char *name)

@@ -221,8 +221,8 @@ private:
 
 	bool SendCommandWithState(const char *verb, const char *arg, ClientState_t nextState);
 	bool SendPasvCommand(ClientState_t nextState);
-	void SendUserCommand(const char *username);
-	void SendPassCommand(const char *password);
+	bool SendUserCommand(const char *username);
+	bool SendPassCommand(const char *password);
 	bool SendStorCommand(ClientState_t nextState);
 	bool SendRestCommand(ClientState_t nextState);
 	bool SendRetrCommand(ClientState_t nextState);
@@ -476,7 +476,7 @@ void FtpTransport::PollControlSocket(uint32_t timeout)
 
 bool FtpTransport::IsControlClosed()
 {
-	return _controlSocket && _controlSocket->isRemoteClosed();
+	return !_controlSocket || _controlSocket->isRemoteClosed();
 }
 
 void FtpTransport::Quit()
@@ -801,7 +801,7 @@ void FtpTransport::SetLocalError(uint16_t code, const char *message)
 	_clientState = CmdLine;
 	TouchScenarioActivity();
 
-	SetStatus('E', message);
+	SetStatus('E', "%s", message);
 }
 
 void FtpTransport::BeginTransferRecovery(uint16_t code, const char *message)
@@ -818,7 +818,7 @@ void FtpTransport::BeginTransferRecovery(uint16_t code, const char *message)
 	g_ctrlBreakDetected = false;
 	TouchScenarioActivity();
 
-	SetStatus('E', message);
+	SetStatus('E', "%s", message);
 }
 
 void FtpTransport::FinalizeReply(FtpReply *replyOut)
@@ -931,37 +931,36 @@ bool FtpTransport::BeginScenarioAndWait(uint32_t timeoutMs, void (FtpTransport::
 void FtpTransport::ReadConfigParms()
 {
 	char tmp[10];
-	int val;
+	long val;
 
 	Utils::openCfgFile();
 
 	if( Utils::getAppValue("FTP_CONNECT_TIMEOUT", tmp, 10) == 0 &&
-		((val = atoi(tmp)) != 0) )
+		((val = atol(tmp)) > 0) && (val <= 4294967L) )
 	{
-		_connectTimeout = val;
-		_connectTimeout = _connectTimeout * 1000ul;
+		_connectTimeout = (uint32_t)val * 1000ul;
 	}
 
 	if( Utils::getAppValue("FTP_TCP_BUFFER", tmp, 10) == 0 &&
-		((val = atoi(tmp)) >= 512) && (val <= 16384) )
+		((val = atol(tmp)) >= 512) && (val <= 16384) )
 	{
-		_dataRecvSize = val;
+		_dataRecvSize = (uint16_t)val;
 	}
 
 	if( Utils::getAppValue("FTP_FILE_BUFFER", tmp, 10) == 0 &&
-		((val = atoi(tmp)) >= 512) && (val <= 32768) )
+		((val = atol(tmp)) >= 512) && (val <= 32768) )
 	{
-		_recvFileBufSize = val;
+		_recvFileBufSize = (uint16_t)val;
 	}
 
 	if( Utils::getAppValue("FTP_SEND_FILE_BUFFER", tmp, 10) == 0 &&
-		((val = atoi(tmp)) >= 512) && (val <= 16384) )
+		((val = atol(tmp)) >= 512) && (val <= 16384) )
 	{
-		_sendFileBufSize = val;
+		_sendFileBufSize = (uint16_t)val;
 	}
 
 	if( Utils::getAppValue("FTP_DATA_IDLE_TIMEOUT", tmp, 10) == 0 &&
-		((val = atoi(tmp)) > 0) )
+		((val = atol(tmp)) > 0) && (val <= 4294967L) )
 	{
 		_timeouts.dataIdle = (uint32_t)val * 1000ul;
 	}
@@ -1071,7 +1070,8 @@ bool FtpTransport::LoginWithCredentials(uint32_t timeoutMs)
 	}
 
 	printf("Sending USER %s\n", user);
-	SendUserCommand(user);
+	if( !SendUserCommand(user) )
+		return false;
 
 	if( !WaitForLoginState(timeoutMs,
 			(1ul << CmdLine) | (1ul << UserOkSendPass) | (1ul << Closing),
@@ -1114,7 +1114,8 @@ bool FtpTransport::LoginWithCredentials(uint32_t timeoutMs)
 	}
 
 	printf("Sending PASS ******\n");
-	SendPassCommand(password);
+	if( !SendPassCommand(password) )
+		return false;
 
 	if( !WaitForLoginState(timeoutMs,
 			(1ul << CmdLine) | (1ul << Closing),
@@ -1213,20 +1214,24 @@ bool FtpTransport::SendPasvCommand(ClientState_t nextState)
 	return SendCommandWithState("PASV", NULL, nextState);
 }
 
-void FtpTransport::SendUserCommand(const char *username)
+bool FtpTransport::SendUserCommand(const char *username)
 {
 	if( username == NULL || *username == '\0' )
+	{
 		printf("You need to enter a username\n");
-	else
-		SendCommandWithState("USER", username, SentUser);
+		return false;
+	}
+	return SendCommandWithState("USER", username, SentUser);
 }
 
-void FtpTransport::SendPassCommand(const char *password)
+bool FtpTransport::SendPassCommand(const char *password)
 {
 	if( password == NULL || *password == '\0' )
+	{
 		printf("You need to enter a password\n");
-	else
-		SendCommandWithState("PASS", password, SentPass);
+		return false;
+	}
+	return SendCommandWithState("PASS", password, SentPass);
 }
 
 bool FtpTransport::SendStorCommand(ClientState_t nextState)
@@ -1615,7 +1620,7 @@ bool FtpTransport::ParsePASVResponse(char *pos)
 	}
 
 	unsigned int t0, t1, t2, t3, t4, t5;
-	int rc = sscanf(pos, "%d,%d,%d,%d,%d,%d", &t0, &t1, &t2, &t3, &t4, &t5);
+	int rc = sscanf(pos, "%u,%u,%u,%u,%u,%u", &t0, &t1, &t2, &t3, &t4, &t5);
 	if( rc != 6 || t0 > 255u || t1 > 255u || t2 > 255u || t3 > 255u ||
 		t4 > 255u || t5 > 255u || ((t4 << 8) + t5) == 0u )
 	{
@@ -1690,7 +1695,7 @@ bool FtpTransport::ReadFileList()
 			last_progress = TIMER_GET_CURRENT();
 
 			TouchScenarioActivity();
-			for( int i = 0; i < bytes_read; i++ )
+			for( int i = 0; i < bytes_read && !_remoteList->IsTruncated(); i++ )
 			{
 				char ch = (char)_fileBuffer[i];
 				if( ch == '\r' )
@@ -1720,7 +1725,7 @@ bool FtpTransport::ReadFileList()
 		}
 	}
 
-	if( line_len > 0 )
+	if( line_len > 0 && !_remoteList->IsTruncated() )
 	{
 		line[line_len] = '\0';
 		ParseListLine(line);
