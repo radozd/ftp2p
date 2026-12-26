@@ -18,6 +18,8 @@
 	along with FTP2P. If not, see <https://www.gnu.org/licenses/>.
 */
 
+#include <fcntl.h>
+
 class LocalFsTransport
 {
 public:
@@ -30,6 +32,7 @@ public:
 	bool RefreshList();
 
 	int FindByName(const char *name, UiEntry &e);
+	void SetFileTime(const char *path, unsigned date, unsigned time);
 
 	bool ChangeToParentDir();
 	bool ChangeWorkingDir(const char *path);
@@ -163,6 +166,16 @@ int LocalFsTransport::FindByName(const char *name, UiEntry &e)
 	e.modif = 0;
 
 	return 1;
+}
+
+void LocalFsTransport::SetFileTime(const char *path, unsigned date, unsigned time)
+{
+	int handle;
+	if( _dos_open(path, O_RDWR, &handle) == 0 )
+	{
+		_dos_setftime(handle, date, time);
+		_dos_close(handle);
+	}
 }
 
 bool LocalFsTransport::ChangeToParentDir()

@@ -120,10 +120,10 @@ private:
 	bool IsViewable(const UiEntry *e, bool &html) const;
 	void ShowQuickView(const char *title, FileFormatter &fmt);
 	void QuickViewCurrentItem();
-	void DoGet(bool saveDescription);
-	void DoPut();
-	void CopyCurrentItem(bool saveDescription);
-	void CopySelectedItems(bool saveDescription);
+	void DoGet(bool useDescription);
+	void DoPut(bool useDescription);
+	void CopyCurrentItem(bool useDescription);
+	void CopySelectedItems(bool useDescription);
 	void DeleteSelectedItems();
 
 	bool RefreshPanel(bool remote);
@@ -811,19 +811,77 @@ void UiApp::QuickViewCurrentItem()
 	ShowQuickView(namebuf, fmt);
 }
 
+static const char *ReadFileDescription(const char *dosName, char *description, size_t size)
+{
+	if( stricmp(dosName, "DESCRIPT.ION") == 0 )
+		return dosName;
+
+	FILE *f = fopen("DESCRIPT.ION", "rb");
+	if( !f )
+		return dosName;
+
+	const char *result = dosName;
+	int ch = 0;
+	while( ch != EOF && ch != 26 )
+	{
+		char line[LOCALFILE_MAX_LEN + UI_NAME_MAX];
+		size_t len = 0;
+		bool valid = true;
+		while( (ch = getc(f)) != EOF && ch != '\r' && ch != '\n' && ch != 26 )
+		{
+			if( ch < 32 || ch == 127 || len == sizeof(line) - 1 )
+				valid = false;
+			else
+				line[len++] = (char)ch;
+		}
+		line[len] = '\0';
+
+		char *name = strchr(line, ' ');
+		if( name != '\0' )
+		{
+			*name++ = '\0';
+			StrToUpper(line, g_encoding);
+			if( strcmp(line, dosName) == 0 )
+			{
+				while( *name == ' ' )
+					name++;
+
+				result = dosName;
+				if( valid && *name && strlen(name) < size )
+					result = strcpy(description, name);
+			}
+		}
+	}
+
+	if( ferror(f) )
+		result = dosName;
+
+	fclose(f);
+	return result;
+}
+
+static bool MakeUploadName(char *dst, size_t dstSize, const char *dosName, bool useDescription)
+{
+	char buf[UI_NAME_MAX];
+	const char *name = useDescription ? ReadFileDescription(dosName, buf, sizeof(buf)) : dosName;
+	if( name == dosName || IsDots(name) || strpbrk(name, "/\\:") )
+		return MakeRemoteName(dst, dstSize, dosName);
+
+	char check[LOCALFILE_MAX_LEN];
+	if( MakeRemoteName(dst, dstSize, name) && MakeDosName(check, dst) && strcmp(check, dosName) == 0 )
+		return true;
+
+	return MakeRemoteName(dst, dstSize, dosName);
+}
+
 static void AppendFileDescription(const char *dosName, UiEntry *e)
 {
+	if( stricmp(dosName, "DESCRIPT.ION") == 0 )
+		return;
+
 	char converted[UI_NAME_MAX];
 	g_remoteList.PrintEditableName(converted, sizeof(converted), e);
-
-	const char *a = dosName;
-	const char *b = converted;
-	while( *a && *b && CharToUpper((unsigned char)*a, g_encoding) == CharToUpper((unsigned char)*b, g_encoding) )
-	{
-		a++;
-		b++;
-	}
-	if( *a == '\0' && *b == '\0' )
+	if( strcmp(dosName, converted) == 0 )
 		return;
 
 	FILE *f = fopen("DESCRIPT.ION", "at");
@@ -834,7 +892,7 @@ static void AppendFileDescription(const char *dosName, UiEntry *e)
 	}
 }
 
-void UiApp::DoGet(bool saveDescription)
+void UiApp::DoGet(bool useDescription)
 {
 	SetStatus('C', "");
 	g_ctrlBreakDetected = false;
@@ -862,7 +920,7 @@ void UiApp::DoGet(bool saveDescription)
 	clockTicks_t start = TIMER_GET_CURRENT();
 	bool ok = g_ftp.DoGetAndWait(e->name, name, e->size, restart_at);
 	uint32_t elapsed = Timer_diff(start, TIMER_GET_CURRENT()) * TIMER_TICK_LEN;
-	if( ok && saveDescription )
+	if( ok && useDescription )
 		AppendFileDescription(name, e);
 
 	RefreshPanel(false);
@@ -871,7 +929,7 @@ void UiApp::DoGet(bool saveDescription)
 		SetTransferSummary(1, 1, e->size - restart_at, elapsed);
 }
 
-void UiApp::DoPut()
+void UiApp::DoPut(bool useDescription)
 {
 	SetStatus('C', "");
 	g_ctrlBreakDetected = false;
@@ -881,7 +939,7 @@ void UiApp::DoPut()
 		return;
 
 	char name[UI_NAME_MAX * 3];
-	if( !MakeRemoteName(name, sizeof(name), e->name) )
+	if( !MakeUploadName(name, sizeof(name), e->name, useDescription) )
 	{
 		SetStatusF('E', "Invalid remote name for PUT");
 		return;
@@ -901,7 +959,7 @@ void UiApp::DoPut()
 	}
 }
 
-void UiApp::CopySelectedItems(bool saveDescription)
+void UiApp::CopySelectedItems(bool useDescription)
 {
 	SetStatus('C', "");
 	g_ctrlBreakDetected = false;
@@ -935,7 +993,7 @@ void UiApp::CopySelectedItems(bool saveDescription)
 				{
 					get_attempted = true;
 					ok = g_ftp.DoGetAndWait(e->name, name, e->size, restart_at);
-					if( ok && saveDescription )
+					if( ok && useDescription )
 						AppendFileDescription(name, e);
 					copied_bytes = e->size - restart_at;
 				}
@@ -944,7 +1002,7 @@ void UiApp::CopySelectedItems(bool saveDescription)
 		else
 		{
 			char name[UI_NAME_MAX * 3];
-			if( MakeRemoteName(name, sizeof(name), e->name) )
+			if( MakeUploadName(name, sizeof(name), e->name, useDescription) )
 			{
 				if( ResolveFileConflict(true, name, e->size, NULL) != FileConflictSkip )
 					ok = g_ftp.DoPutAndWait(e->name, name, e->size);
@@ -971,18 +1029,18 @@ void UiApp::CopySelectedItems(bool saveDescription)
 	SetTransferSummary(ok_count, selected, ok_bytes, elapsed);
 }
 
-void UiApp::CopyCurrentItem(bool saveDescription)
+void UiApp::CopyCurrentItem(bool useDescription)
 {
 	if( GetActiveList()->SelectedFileCount() > 0 )
 	{
-		CopySelectedItems(saveDescription);
+		CopySelectedItems(useDescription);
 		return;
 	}
 
 	if( IsRemoteActive() )
-		DoGet(saveDescription);
+		DoGet(useDescription);
 	else
-		DoPut();
+		DoPut(useDescription);
 }
 
 static bool UiReloadRemotePanel()

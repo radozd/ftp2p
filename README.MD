@@ -31,7 +31,7 @@ FTP2P is developed primarily for nostalgic and hobbyist purposes.
 - internal viewer
 - passive FTP mode
 - UTF-8 remote filename handling with DOS-compatible local name generation
-- optional DESCRIPT.ION entries for downloaded long filenames
+- Shift+F5 to save and restore filenames using DESCRIPT.ION (-descript swaps F5 and Shift+F5)
 - highlighting for archives and text files
 
 ## Requirements

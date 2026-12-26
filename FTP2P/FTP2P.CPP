@@ -274,7 +274,7 @@ void SetStatusCB(char type, const char *s)
 }
 
 /* ------------------------------------------------------------------------- */
-#define APP_VERSION "v4.0"
+#define APP_VERSION "v4.1"
 
 int main(int argc, char *argv[])
 {
@@ -294,13 +294,13 @@ int main(int argc, char *argv[])
 		printf("  -p pass       Password\n");
 		printf("  -no-utf8      Disable UTF-8 file name conversion\n");
 		printf("  -simple-utf8  Fold UTF-8 diacritics to ASCII (CP850/852)\n");
-		printf("  -descript     Save descript.ions on F5 instead of Shift+F5\n");
+		printf("  -descript     Use DESCRIPT.ION on F5 instead of Shift+F5\n");
 		printf("\n");
 		printf("Keys: Tab active panel, Shift+Tab swap panels, Enter open, Backspace up\n");
 		printf("      Left/Right/PgUp/PgDn move by page, Up/Down/Home/End move\n");
 		printf("      Shift+Left/Right resize panels, letter/digit quick search\n");
 		printf("      Ins/Space mark, Gray +/-/* select\n");
-		printf("      F3 view, F5 copy, Shift+F5 copy (descript.ion mode)\n");
+		printf("      F3 view, F5 copy, Shift+F5 save/restore names via DESCRIPT.ION\n");
 		printf("      F6 rename, F7 mkdir, F8 delete\n");
 		printf("      F9 overwrite policy: ASK/SKIP/OVRW, Esc abort, F10 quit\n");
 		return 1;

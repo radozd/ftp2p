@@ -21,7 +21,7 @@ Features:
 - directory navigation, rename, delete and create directory
 - internal file viewer and file-type highlighting
 - UTF-8 remote filename handling with DOS-compatible local names
-- optional DESCRIPT.ION entries for original long filenames
+- save and restore filenames using DESCRIPT.ION
 
 Limitations:
 - no DOS long filename (LFN) support
@@ -29,8 +29,9 @@ Limitations:
 - up to 3000 directory entries per panel (memory permitting)
 - supported DOS code pages: 437, 850, 858, 852 and 866
 
-DOS filenames are still limited to 8.3. When downloading, FTP2P can
-optionally preserve the original long filename in DESCRIPT.ION.
+DOS filenames are still limited to 8.3. Shift+F5 saves remote names
+in DESCRIPT.ION on download and restores them on upload. Use
+-descript to swap F5 and Shift+F5.
 This does not provide actual LFN support.
 
 FTP is not encrypted. Usernames, passwords and file contents are sent
