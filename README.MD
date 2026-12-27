@@ -22,16 +22,17 @@ FTP2P is developed primarily for nostalgic and hobbyist purposes.
 ## Features
 
 - dual-pane fullscreen DOS interface
+- color and monochrome display support
 - local DOS filesystem and remote FTP panels
 - directory navigation on both sides
 - file transfers in both directions
 - switchable overwrite policy
-- interrupted transfer resume
+- resume of interrupted downloads
 - rename, delete, and create-directory operations
-- internal viewer
+- internal viewer with UTF-8 text support
 - passive FTP mode
 - UTF-8 remote filename handling with DOS-compatible local name generation
-- Shift+F5 to save and restore filenames using DESCRIPT.ION (-descript swaps F5 and Shift+F5)
+- preservation of original long filenames in DESCRIPT.ION on download and restoration on upload (Shift+F5; -descript swaps F5 and Shift+F5)
 - highlighting for archives and text files
 
 ## Requirements
@@ -39,17 +40,20 @@ FTP2P is developed primarily for nostalgic and hobbyist purposes.
 - IBM PC compatible system running MS-DOS
 - TCP/IP network interface supported by mTCP
 - mTCP-compatible packet driver
+- configured mTCP environment
+
+FTP2P has been reported to run on an 8088.
 
 ## Limitations
 
 FTP2P intentionally follows classic DOS filesystem constraints.
-Long filename (LFN) support is not planned.
+Long filename (LFN) support is not planned. Most DOS applications expect 8.3 filenames, while original remote filenames can be preserved using DESCRIPT.ION.
 
-Recursive directory copy is not implemented because it would require reliable long filename handling when mapping remote paths to the local DOS filesystem.
+Recursive directory copy is not implemented. It is rarely needed when transferring DOS software, which is usually distributed in archives.
 
 Supported DOS code pages are currently limited to 437, 850, 852 and 866.
 
-Each panel can display up to 3000 directory entries. The effective limit may be lower if filenames are very long.
+Each panel can display up to 3000 directory entries. The effective limit depends on available conventional memory and filename length.
 
 ## Repository layout
 
